@@ -1,38 +1,55 @@
 'use client';
 
 import { useChat } from '@ai-sdk/react';
+import { useState } from 'react';
 
 export default function Page() {
-  const { messages, input, handleInputChange, handleSubmit } = useChat();
+  // AI SDK 5.0 separates the input state from the useChat hook
+  const { messages, sendMessage, status } = useChat();
+  const [input, setInput] = useState('');
 
   return (
-    <div className="flex flex-col min-h-screen bg-neutral-950 text-white font-sans">
-      <header className="p-6 border-b border-neutral-800">
-        <h1 className="text-xl font-semibold tracking-wide">Premium AI Builder</h1>
-      </header>
-
-      <main className="flex-1 overflow-y-auto p-6 max-w-4xl mx-auto w-full space-y-6 pb-32">
-        {messages.map(m => (
-          <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-            <div className={`px-5 py-3 rounded-2xl max-w-[80%] ${m.role === 'user' ? 'bg-white text-black' : 'bg-neutral-900 border border-neutral-800 text-neutral-200'}`}>
-              {m.content}
-            </div>
+    <div className="flex flex-col h-screen bg-gray-900 text-white">
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {messages.map((m) => (
+          <div
+            key={m.id}
+            className={`p-3 rounded-lg max-w-xl ${
+              m.role === 'user' ? 'bg-blue-600 ml-auto' : 'bg-gray-800 mr-auto'
+            }`}
+          >
+            {/* Messages now use a parts array instead of a single content string */}
+            {m.parts.map((part, index) => 
+              part.type === 'text' ? <span key={index}>{part.text}</span> : null
+            )}
           </div>
         ))}
-      </main>
+      </div>
 
-      <form onSubmit={handleSubmit} className="fixed bottom-0 w-full bg-neutral-950 p-6 border-t border-neutral-800">
-        <div className="max-w-4xl mx-auto flex gap-4">
-          <input
-            className="flex-1 bg-neutral-900 border border-neutral-700 text-white px-5 py-3 rounded-full focus:outline-none focus:border-neutral-500 transition-colors"
-            value={input}
-            placeholder="Describe your premium website..."
-            onChange={handleInputChange}
-          />
-          <button type="submit" className="bg-white text-black px-6 py-3 rounded-full font-medium hover:bg-neutral-200 transition-colors">
-            Generate
-          </button>
-        </div>
+      <form 
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (input.trim()) {
+            sendMessage({ text: input });
+            setInput('');
+          }
+        }} 
+        className="p-4 bg-gray-800 flex gap-2"
+      >
+        <input
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Ask AI to build something..."
+          className="flex-1 p-2 rounded bg-gray-700 text-white border border-gray-600 focus:outline-none"
+          disabled={status !== 'ready'}
+        />
+        <button
+          type="submit"
+          disabled={status !== 'ready'}
+          className="px-4 py-2 bg-blue-500 rounded hover:bg-blue-600 font-bold disabled:opacity-50"
+        >
+          Send
+        </button>
       </form>
     </div>
   );
