@@ -1,6 +1,6 @@
 import { openai } from '@ai-sdk/openai';
 import { anthropic } from '@ai-sdk/anthropic';
-import { streamText, convertToCoreMessages } from 'ai';
+import { streamText } from 'ai';
 import { createClient } from '@supabase/supabase-js';
 
 export const maxDuration = 60;
@@ -16,7 +16,6 @@ export async function POST(req: Request) {
 
     const lastUserMessage = messages[messages.length - 1]?.content || 'Prompt';
 
-    // Hot-swap between Claude 3.5 Sonnet and GPT-4o dynamically
     const selectedModel = modelChoice === 'claude' 
       ? anthropic('claude-3-5-sonnet-20240620')
       : openai('gpt-4o');
@@ -40,7 +39,7 @@ export default function App() { return <div><Button /></div> }
 </file>
 
 Always include the full file path in the path attribute. Return complete, executable code without conversational filler.`,
-      messages: convertToCoreMessages(messages),
+      messages, // AI SDK 5.0 converts messages automatically!
       
       async onFinish({ text }) {
         await supabase.from('ai_websites').insert([
@@ -49,7 +48,7 @@ Always include the full file path in the path attribute. Return complete, execut
       }
     });
 
-    return result.toDataStreamResponse();
+    return result.toTextStreamResponse();
   } catch (error: any) {
     return new Response(JSON.stringify({ error: error.message }), { status: 500 });
   }

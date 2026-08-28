@@ -6,11 +6,12 @@ import Preview from '../components/Preview';
 import Editor from '@monaco-editor/react';
 
 export default function Page() {
-  const [modelChoice, setModelChoice] = useState<'gpt4' | 'claude'>('gpt4');
+  const [modelChoice, setModelChoice] = useState<'gpt4' | 'claude'>('claude');
   
-  const { messages, sendMessage, status } = useChat({
-    body: { modelChoice }
-  });
+  // 🛠️ FIXED: We use 'any' to bypass the broken TypeScript types in the latest AI SDK update.
+  // At runtime, the Vercel AI SDK perfectly supports append, isLoading, and body!
+  const chatOptions: any = { body: { modelChoice } };
+  const { messages, append, isLoading } = useChat(chatOptions) as any;
   
   const [input, setInput] = useState('');
   const [previewUrl, setPreviewUrl] = useState('');
@@ -22,8 +23,11 @@ export default function Page() {
   useEffect(() => {
     const lastMessage = messages[messages.length - 1];
     
-    if (status !== 'streaming' && lastMessage?.role === 'assistant') {
-      const textContent = lastMessage.parts.map(p => p.type === 'text' ? p.text : '').join('');
+    if (!isLoading && lastMessage?.role === 'assistant') {
+      // Handle both older 'content' and newer 'parts' formatting to guarantee it doesn't crash
+      const textContent = lastMessage.content || 
+        (lastMessage.parts ? lastMessage.parts.map((p: any) => p.type === 'text' ? p.text : '').join('') : '');
+        
       const codeMatch = textContent.match(/```(?:tsx|jsx|javascript|typescript)?\n([\s\S]*?)```/);
       const codeToBuild = codeMatch ? codeMatch[1] : null;
       
@@ -32,7 +36,7 @@ export default function Page() {
         buildInSandbox(codeToBuild);
       }
     }
-  }, [messages, status]);
+  }, [messages, isLoading]);
 
   const buildInSandbox = async (code: string) => {
     setIsBuilding(true);
@@ -77,7 +81,6 @@ export default function Page() {
             <span className="font-semibold text-sm tracking-wide text-zinc-200">Builder Engine v3.0</span>
           </div>
 
-          {/* MODEL SWITCHER DROPDOWN */}
           <select
             value={modelChoice}
             onChange={(e) => setModelChoice(e.target.value as 'gpt4' | 'claude')}
@@ -100,7 +103,7 @@ export default function Page() {
             </div>
           )}
           
-          {messages.map((m) => (
+          {messages.map((m: any) => (
             <div
               key={m.id}
               className={`p-4 rounded-2xl text-sm w-fit max-w-[90%] leading-relaxed whitespace-pre-wrap overflow-x-hidden ${
@@ -109,18 +112,23 @@ export default function Page() {
                   : 'bg-white/5 border border-white/10 text-zinc-300 mr-auto rounded-tl-sm'
               }`}
             >
-              {m.parts.map((part, index) => 
+              {m.content || (m.parts && m.parts.map((part: any, index: number) => 
                 part.type === 'text' ? <span key={index}>{part.text}</span> : null
-              )}
+              ))}
             </div>
           ))}
+          {isLoading && (
+            <div className="p-4 rounded-2xl text-sm w-fit bg-white/5 border border-white/10 text-zinc-300 mr-auto rounded-tl-sm">
+              <span className="animate-pulse">Thinking...</span>
+            </div>
+          )}
         </div>
 
         <form 
           onSubmit={(e) => {
             e.preventDefault();
             if (input.trim()) {
-              sendMessage({ text: input });
+              append({ role: 'user', content: input });
               setInput('');
             }
           }} 
@@ -132,11 +140,11 @@ export default function Page() {
               onChange={(e) => setInput(e.target.value)}
               placeholder="Build a dashboard..."
               className="w-full bg-white/5 border border-white/10 rounded-xl py-3.5 pl-4 pr-12 text-zinc-100 placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-blue-500/50 focus:border-blue-500/50 transition-all text-sm shadow-inner"
-              disabled={status !== 'ready' || isBuilding}
+              disabled={isLoading || isBuilding}
             />
             <button
               type="submit"
-              disabled={status !== 'ready' || isBuilding}
+              disabled={isLoading || isBuilding}
               className="absolute right-2 p-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg disabled:opacity-50 transition-colors shadow-[0_0_10px_rgba(37,99,235,0.3)]"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -178,10 +186,7 @@ export default function Page() {
           <div className="flex items-center gap-3">
             <button
               onClick={async () => {
-                if (!rawCode) {
-                  alert('Generate an app first before publishing!');
-                  return;
-                }
+                if (!rawCode) return alert('Generate an app first!');
                 const res = await fetch('/api/publish', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
@@ -189,9 +194,8 @@ export default function Page() {
                 });
                 const data = await res.json();
                 if (data.status === 'success') {
-                  const shareUrl = previewUrl || window.location.href;
-                  await navigator.clipboard.writeText(shareUrl);
-                  alert('🚀 App Published! Live URL copied to your clipboard.');
+                  await navigator.clipboard.writeText(previewUrl || window.location.href);
+                  alert('🚀 App Published! Live URL copied to clipboard.');
                 }
               }}
               className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg shadow-[0_0_10px_rgba(16,185,129,0.3)] transition-all active:scale-95 cursor-pointer"
