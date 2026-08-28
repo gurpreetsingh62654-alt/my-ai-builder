@@ -13,33 +13,51 @@ export async function POST(req: Request) {
       apiKey: process.env.E2B_API_KEY,
     });
 
-    // 1. NEW MULTI-FILE PARSER
-    // This scans the AI's output for <file path="..."> tags and builds them individually
-    const fileRegex = /<file path="([^"]+)">([\s\S]*?)<\/file>/g;
+    // 1. DYNAMIC PACKAGE DETECTOR
+    // Scans the code for third-party import statements
+    const importRegex = /import\s+[\s\S]*?\s+from\s+['"]([^'"]+)['"]/g;
+    const detectedPackages = new Set<string>();
     let match;
+
+    while ((match = importRegex.exec(code)) !== null) {
+      const pkg = match[1];
+      // Exclude local relative files and built-in React/Next.js imports
+      if (!pkg.startsWith('.') && !pkg.startsWith('/') && pkg !== 'react' && pkg !== 'react-dom' && !pkg.startsWith('next/')) {
+        // Handle scoped packages like @radix-ui/react-dialog -> take base name
+        const basePkg = pkg.startsWith('@') ? pkg.split('/').slice(0, 2).join('/') : pkg.split('/')[0];
+        detectedPackages.add(basePkg);
+      }
+    }
+
+    // 2. AUTO-INSTALL PACKAGES IN THE CLOUD VM
+    if (detectedPackages.size > 0) {
+      const packagesToInstall = Array.from(detectedPackages).join(' ');
+      console.log(`Auto-installing missing packages in sandbox: ${packagesToInstall}`);
+      await sbx.commands.run(`npm install ${packagesToInstall}`);
+    }
+
+    // 3. MULTI-FILE WRITER
+    const fileRegex = /<file path="([^"]+)">([\s\S]*?)<\/file>/g;
+    let fileMatch;
     let fileCount = 0;
 
-    while ((match = fileRegex.exec(code)) !== null) {
-      const filePath = match[1];
-      const fileContent = match[2].trim();
-      
-      // Write each specific file into the cloud computer's workspace
-      await sbx.files.write(`/workspace/${filePath}`, fileContent);
+    while ((fileMatch = fileRegex.exec(code)) !== null) {
+      await sbx.files.write(`/workspace/${fileMatch[1]}`, fileMatch[2].trim());
       fileCount++;
     }
 
-    // Fallback: If the AI forgets to use XML tags, default to writing a single App.tsx file
     if (fileCount === 0) {
       await sbx.files.write('/workspace/App.tsx', code);
     }
 
+    // 4. COMPILE & TEST
     let execution = await sbx.runCode('npm run build');
 
     let attempts = 0;
     const maxAttempts = 3;
     let currentCode = code;
 
-    // 2. UPGRADED SELF-HEALING LOOP
+    // 5. SELF-HEALING RETRY LOOP
     while (execution.error && attempts < maxAttempts) {
       attempts++;
 
@@ -54,7 +72,7 @@ export async function POST(req: Request) {
           messages: [
             {
               role: 'system',
-              content: 'You are an expert React debugger. Fix the code based on the compilation error. You MUST use <file path="...">...</file> XML tags for every file you fix.',
+              content: 'You are an expert React debugger. Fix the code based on the compilation error. Use <file path="...">...</file> XML tags for every file you fix.',
             },
             {
               role: 'user',
@@ -67,18 +85,17 @@ export async function POST(req: Request) {
       const fixData = await fixResponse.json();
       currentCode = fixData.choices?.[0]?.message?.content ?? currentCode;
 
-      // Re-parse and write the newly healed multi-file code
       const healRegex = /<file path="([^"]+)">([\s\S]*?)<\/file>/g;
       let healMatch;
       let healFileCount = 0;
-      
+
       while ((healMatch = healRegex.exec(currentCode)) !== null) {
         await sbx.files.write(`/workspace/${healMatch[1]}`, healMatch[2].trim());
         healFileCount++;
       }
-      
+
       if (healFileCount === 0) {
-         await sbx.files.write('/workspace/App.tsx', currentCode);
+        await sbx.files.write('/workspace/App.tsx', currentCode);
       }
 
       execution = await sbx.runCode('npm run build');
