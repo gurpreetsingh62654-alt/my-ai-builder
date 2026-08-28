@@ -13,7 +13,25 @@ export async function POST(req: Request) {
       apiKey: process.env.E2B_API_KEY,
     });
 
-    await sbx.files.write('/workspace/App.tsx', code);
+    // 1. NEW MULTI-FILE PARSER
+    // This scans the AI's output for <file path="..."> tags and builds them individually
+    const fileRegex = /<file path="([^"]+)">([\s\S]*?)<\/file>/g;
+    let match;
+    let fileCount = 0;
+
+    while ((match = fileRegex.exec(code)) !== null) {
+      const filePath = match[1];
+      const fileContent = match[2].trim();
+      
+      // Write each specific file into the cloud computer's workspace
+      await sbx.files.write(`/workspace/${filePath}`, fileContent);
+      fileCount++;
+    }
+
+    // Fallback: If the AI forgets to use XML tags, default to writing a single App.tsx file
+    if (fileCount === 0) {
+      await sbx.files.write('/workspace/App.tsx', code);
+    }
 
     let execution = await sbx.runCode('npm run build');
 
@@ -21,6 +39,7 @@ export async function POST(req: Request) {
     const maxAttempts = 3;
     let currentCode = code;
 
+    // 2. UPGRADED SELF-HEALING LOOP
     while (execution.error && attempts < maxAttempts) {
       attempts++;
 
@@ -35,7 +54,7 @@ export async function POST(req: Request) {
           messages: [
             {
               role: 'system',
-              content: 'You are an expert React/Next.js debugger. Fix the provided code based on the compilation error. Return raw code only without markdown formatting.',
+              content: 'You are an expert React debugger. Fix the code based on the compilation error. You MUST use <file path="...">...</file> XML tags for every file you fix.',
             },
             {
               role: 'user',
@@ -48,7 +67,20 @@ export async function POST(req: Request) {
       const fixData = await fixResponse.json();
       currentCode = fixData.choices?.[0]?.message?.content ?? currentCode;
 
-      await sbx.files.write('/workspace/App.tsx', currentCode);
+      // Re-parse and write the newly healed multi-file code
+      const healRegex = /<file path="([^"]+)">([\s\S]*?)<\/file>/g;
+      let healMatch;
+      let healFileCount = 0;
+      
+      while ((healMatch = healRegex.exec(currentCode)) !== null) {
+        await sbx.files.write(`/workspace/${healMatch[1]}`, healMatch[2].trim());
+        healFileCount++;
+      }
+      
+      if (healFileCount === 0) {
+         await sbx.files.write('/workspace/App.tsx', currentCode);
+      }
+
       execution = await sbx.runCode('npm run build');
     }
 
@@ -61,8 +93,7 @@ export async function POST(req: Request) {
       }, { status: 500 });
     }
 
-    // Fixed: E2B now uses 'sbx.id' instead of 'getHostname()'
-    const host = sbx.id;
+    const host = sbx.getHost(3000);
     await sbx.kill();
 
     return NextResponse.json({
