@@ -6,13 +6,16 @@ import Preview from '../components/Preview';
 import Editor from '@monaco-editor/react';
 
 export default function Page() {
-  const { messages, sendMessage, status } = useChat();
-  const [input, setInput] = useState('');
+  const [modelChoice, setModelChoice] = useState<'gpt4' | 'claude'>('gpt4');
   
+  const { messages, sendMessage, status } = useChat({
+    body: { modelChoice }
+  });
+  
+  const [input, setInput] = useState('');
   const [previewUrl, setPreviewUrl] = useState('');
   const [isBuilding, setIsBuilding] = useState(false);
   const [rawCode, setRawCode] = useState('');
-  
   const [activeTab, setActiveTab] = useState<'preview' | 'code'>('preview');
   const editorRef = useRef<any>(null);
 
@@ -71,8 +74,18 @@ export default function Page() {
         <div className="p-5 border-b border-white/10 flex items-center justify-between bg-white/5">
           <div className="flex items-center gap-3">
             <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse shadow-[0_0_10px_rgba(59,130,246,0.8)]"></div>
-            <span className="font-semibold text-sm tracking-wide text-zinc-200">Builder Engine v2.0</span>
+            <span className="font-semibold text-sm tracking-wide text-zinc-200">Builder Engine v3.0</span>
           </div>
+
+          {/* MODEL SWITCHER DROPDOWN */}
+          <select
+            value={modelChoice}
+            onChange={(e) => setModelChoice(e.target.value as 'gpt4' | 'claude')}
+            className="bg-zinc-800 border border-white/10 rounded-lg px-2 py-1 text-xs text-zinc-200 focus:outline-none focus:border-blue-500 cursor-pointer"
+          >
+            <option value="gpt4">GPT-4o (Fast)</option>
+            <option value="claude">Claude 3.5 Sonnet (UI King)</option>
+          </select>
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-6 scroll-smooth">
@@ -82,7 +95,7 @@ export default function Page() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
               </svg>
               <p className="text-sm text-center px-4 font-medium leading-relaxed">
-                Initialize architecture.<br/>Code will automatically deploy to the cloud sandbox.
+                Initialize architecture.<br/>Select your preferred AI model above.
               </p>
             </div>
           )}
@@ -117,7 +130,7 @@ export default function Page() {
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Build a login screen..."
+              placeholder="Build a dashboard..."
               className="w-full bg-white/5 border border-white/10 rounded-xl py-3.5 pl-4 pr-12 text-zinc-100 placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-blue-500/50 focus:border-blue-500/50 transition-all text-sm shadow-inner"
               disabled={status !== 'ready' || isBuilding}
             />
@@ -146,7 +159,6 @@ export default function Page() {
               <div className="w-3 h-3 rounded-full bg-green-500/80 shadow-[0_0_5px_rgba(34,197,94,0.5)]"></div>
             </div>
             
-            {/* Toggle Tabs */}
             <div className="flex bg-white/5 rounded-lg p-1 border border-white/10">
               <button 
                 onClick={() => setActiveTab('preview')}
@@ -164,7 +176,6 @@ export default function Page() {
           </div>
 
           <div className="flex items-center gap-3">
-            {/* PUBLISH BUTTON */}
             <button
               onClick={async () => {
                 if (!rawCode) {
@@ -194,7 +205,6 @@ export default function Page() {
           </div>
         </div>
         
-        {/* Conditional Rendering: Editor vs Preview */}
         <div className="flex-1 rounded-2xl overflow-hidden border border-white/10 bg-white shadow-2xl shadow-black relative z-10">
           {activeTab === 'code' ? (
              <Editor
